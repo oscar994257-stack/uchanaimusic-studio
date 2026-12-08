@@ -50,8 +50,11 @@ const flush = () => new Promise(setImmediate);
   assert.equal(ads.isAdvertisementActive(ad('video', 2, { mediaType: 'youtube', imageUrl: undefined, youtubeUrl: 'https://youtu.be/M7lc1UVf-VE' }), now), true);
   assert.equal(ads.isAdvertisementActive(ad('bad-video', 2, { mediaType: 'youtube', youtubeUrl: 'https://vimeo.com/abc' }), now), false);
   assert.equal(ads.isAdvertisementActive(ad('starts', 1, { startsAt: new Date(now).toISOString() }), now), true);
-  assert.equal(ads.isAdvertisementActive(ad('ends', 1, { endsAt: new Date(now).toISOString() }), now), false);
+  assert.equal(ads.isAdvertisementActive(ad('ends', 2, { endsAt: new Date(now).toISOString() }), now), false);
   assert.equal(ads.isAdvertisementActive(ad('no-media', 1, { imageUrl: undefined }), now), false);
+  assert.equal(ads.isAdvertisementActive(ad('permanent-demo', 1, { endsAt: '2026-10-01T00:00:00Z' }), now), true, 'demo remains visible after its legacy end date');
+  assert.equal(ads.isAdvertisementActive(ad('expired-partner', 2, { endsAt: '2026-10-01T00:00:00Z' }), now), false, 'partner expiry is preserved');
+  assert.equal(ads.isAdvertisementActive(ad('future-demo', 1, { startsAt: '2026-12-01T00:00:00Z' }), now), false, 'demo still respects its start');
   console.log('PASS: four distinct placements, legacy slots excluded, sparse/one ad, image/YouTube validation and time boundaries.');
 
   const { adAdvanceDelay } = load('lib/ad-playback.ts');
@@ -96,4 +99,53 @@ const flush = () => new Promise(setImmediate);
   assert.equal(states.join(','), 'playing,paused,buffering,ended');
   effects[0](); assert.equal(destroyed, true); options.events.onStateChange({ data: 1 }); assert.equal(states.length, 4);
   console.log('PASS: real player component config has no autoplay, native controls/fullscreen, API state mapping and destroy/late-event cleanup.');
+
+  // Exercise the shared Studio button without creating or deleting cloud data.
+  let stateIndex, effectIndex, permissionGranted = true, deleteCalls = 0;
+  let deleteEvent, permissionRequest, operationArgs;
+  const deleteState = [], deleteEffects = [], deletionFlags = [];
+  const Button = () => null, ConfirmDialog = () => null;
+  const deleteReact = {
+    useState: initial => { const i = stateIndex++; if (!(i in deleteState)) deleteState[i] = initial; return [deleteState[i], value => deleteState[i] = value] },
+    useEffect: effect => { deleteEffects[effectIndex++] = effect },
+  };
+  const deletion = load('sanity/components/DocumentDeleteButton.tsx', {
+    react: deleteReact,
+    '@sanity/ui': { Button, Card: 'card', Stack: 'stack', Text: 'text' },
+    '@sanity/icons': { TrashIcon: () => null },
+    sanity: {
+      useDocumentOperation: (...args) => { operationArgs = args; return { delete: { disabled: false, execute: () => deleteCalls++ } } },
+      useDocumentOperationEvent: () => deleteEvent,
+      useDocumentPairPermissions: request => { permissionRequest = request; return [{ granted: permissionGranted }, false] },
+    },
+    'sanity/structure': {
+      ConfirmDeleteDialog: ConfirmDialog,
+      useDocumentPane: () => ({ documentId: 'ad-id', documentType: 'advertisement', displayed: { _id: 'drafts.ad-id' }, connectionState: 'connected', selectedReleaseId: undefined, setIsDeleting: value => deletionFlags.push(value) }),
+    },
+  });
+  const renderDelete = () => { stateIndex = 0; effectIndex = 0; return deletion.DocumentDeleteButton({ label: '廣告' }) };
+  const nodes = element => !element || typeof element !== 'object' ? [] : [element, ...[].concat(element.props?.children || []).flatMap(nodes)];
+  let tree = renderDelete();
+  assert.equal(permissionRequest.permission, 'delete');
+  assert.equal(operationArgs.join(','), 'ad-id,advertisement,');
+  const button = nodes(tree).find(node => node.type === Button);
+  assert.equal(button.props.disabled, false);
+  button.props.onClick();
+  tree = renderDelete();
+  let dialog = nodes(tree).find(node => node.type === ConfirmDialog);
+  assert.equal(deleteCalls, 0, 'opening confirmation never deletes');
+  dialog.props.onCancel();
+  assert.equal(nodes(renderDelete()).some(node => node.type === ConfirmDialog), false);
+  button.props.onClick();
+  dialog = nodes(renderDelete()).find(node => node.type === ConfirmDialog);
+  dialog.props.onConfirm();
+  assert.equal(deleteCalls, 1);
+  assert.equal(nodes(renderDelete()).find(node => node.type === Button).props.disabled, true);
+  deleteEvent = { op: 'delete', type: 'error', error: new Error('permission changed') };
+  renderDelete(); deleteEffects[1]();
+  assert.equal(deletionFlags.at(-1), false, 'failure clears the pane deleting state');
+  assert.equal(nodes(renderDelete()).find(node => node.props?.role === 'alert').props.children, '刪除失敗：permission changed');
+  permissionGranted = false;
+  assert.equal(nodes(renderDelete()).find(node => node.type === Button).props.disabled, true);
+  console.log('PASS: Studio delete permission, confirmation/cancel, operation, pending lock and failure recovery without cloud writes.');
 })().catch(error => { console.error(error); process.exitCode = 1 });

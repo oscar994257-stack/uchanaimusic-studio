@@ -17,7 +17,7 @@ export const publishedWorksQuery = `*[_type == "work"] | order(_createdAt desc, 
   _id, title, titleI18n, type, typeI18n, category, categoryI18n, description, descriptionI18n, youtubeUrl
 }`
 
-export const publishedAdvertisementsQuery = `*[_type == "advertisement" && placement == "showcase" && slot >= 1 && slot <= 4 && enabled == true && dateTime(startsAt) <= dateTime(now()) && dateTime(endsAt) > dateTime(now())] | order(slot asc, _updatedAt desc, _id asc) {
+export const publishedAdvertisementsQuery = `*[_type == "advertisement" && placement == "showcase" && slot >= 1 && slot <= 4 && enabled == true && dateTime(startsAt) <= dateTime(now()) && (slot == 1 || dateTime(endsAt) > dateTime(now()))] | order(slot asc, _updatedAt desc, _id asc) {
   _id, title, advertiserName, mediaType, youtubeUrl, placement, slot, description, targetUrl, startsAt, endsAt, "imageUrl": image.asset->url, "imageAlt": image.alt
 }`
 

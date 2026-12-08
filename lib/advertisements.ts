@@ -3,7 +3,8 @@ import { extractYouTubeId } from './youtube'
 
 export function isAdvertisementActive(ad: Advertisement, now: number) {
   const mediaReady = ad.mediaType === 'youtube' ? /^[A-Za-z0-9_-]{11}$/.test(extractYouTubeId(ad.youtubeUrl) || '') : !!ad.imageUrl
-  return mediaReady && Date.parse(ad.startsAt) <= now && Date.parse(ad.endsAt) > now
+  // Slot 1 is the studio's permanent example. Partner slots retain their end date.
+  return mediaReady && Date.parse(ad.startsAt) <= now && (ad.slot === 1 || Date.parse(ad.endsAt) > now)
 }
 
 export function showcaseAdvertisements(ads: Advertisement[], now: number) {

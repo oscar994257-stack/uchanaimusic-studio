@@ -25,21 +25,35 @@ export default defineType({
     defineField({ name: 'placement', group: 'schedule', title: '刊登區域', type: 'string', options: { list: [{ title: '作品旁四個廣告版位', value: 'showcase' }] }, initialValue: 'showcase', validation: rule => rule.required().custom(value => value === 'showcase' || '舊版位已停用，請改為作品旁廣告區並選 1–4') }),
     defineField({ name: 'slot', group: 'schedule', title: '廣告版位（共四個）', type: 'number', initialValue: 1, options: { list: [{ title: '01｜示範廣告', value: 1 }, { title: '02｜廣告合作', value: 2 }, { title: '03｜廣告合作', value: 3 }, { title: '04｜廣告合作', value: 4 }] }, validation: rule => rule.required().integer().min(1).max(4).custom(async (value, context) => {
       const doc = context.document
-      if (!value || doc?.enabled !== true || !doc.startsAt || !doc.endsAt) return true
+      if (!value || doc?.enabled !== true || !doc.startsAt || (value !== 1 && !doc.endsAt)) return true
       const id = String(doc._id || '').replace(/^drafts\./, '')
       try {
-        const occupied = await context.getClient({ apiVersion: '2026-05-15' }).withConfig({ useCdn: false, perspective: 'published' }).fetch<string[]>('*[_type == "advertisement" && placement == "showcase" && enabled == true && slot == $slot && _id != $id && dateTime(startsAt) < dateTime($end) && dateTime(endsAt) > dateTime($start)]._id', { slot: value, id, start: doc.startsAt, end: doc.endsAt })
-        return occupied.length === 0 || '這個版位在相同刊期已有廣告，請改選其他版位或先停用原廣告。'
+        const occupied = await context.getClient({ apiVersion: '2026-05-15' }).withConfig({ useCdn: false, perspective: 'published' }).fetch<string[]>('*[_type == "advertisement" && placement == "showcase" && enabled == true && slot == $slot && _id != $id && ($slot == 1 || (dateTime(startsAt) < dateTime($end) && dateTime(endsAt) > dateTime($start)))]._id', { slot: value, id, start: doc.startsAt, end: doc.endsAt || doc.startsAt })
+        return occupied.length === 0 || '這個版位已有示範廣告，或相同刊期已有合作廣告。請改選版位或先停用原廣告。'
       } catch { return '暫時無法確認版位，請連線後再試。' }
     }) }),
     defineField({ name: 'startsAt', group: 'schedule', title: '本次刊登開始', type: 'datetime', validation: rule => rule.required() }),
-    defineField({ name: 'endsAt', group: 'schedule', title: '本次刊登結束（最多一個月）', type: 'datetime', validation: rule => rule.required().custom((value, context) => {
+    defineField({ name: 'endsAt', group: 'schedule', title: '本次刊登結束（合作廣告最多一個月）', type: 'datetime', hidden: ({ document }) => document?.slot === 1, validation: rule => rule.custom((value, context) => {
+      if (context.document?.slot === 1) return true
+      if (!value) return '請設定合作廣告的刊登結束時間'
       const start = Date.parse(String(context.document?.startsAt || '')); const end = Date.parse(value || '')
       if (!Number.isFinite(start) || !Number.isFinite(end)) return true
       return end > start && end <= calendarMonthsAfter(start, 1) || '結束必須晚於開始，且每次刊登最多一個月'
     }) }),
-    defineField({ name: 'campaignStartedAt', group: 'schedule', title: '此合作首次開始（續刊時保留）', type: 'datetime', description: '同一合作累計最長三個月。', validation: rule => rule.required().custom((value, context) => !value || !context.document?.endsAt || Date.parse(String(context.document.startsAt)) >= Date.parse(value) && Date.parse(String(context.document.endsAt)) <= calendarMonthsAfter(value, 3) || '本次區間必須在首次開始後三個月內') }),
-    defineField({ name: 'enabled', group: 'schedule', title: '啟用這則廣告', type: 'boolean', initialValue: false, description: '啟用且在刊期內的已發布廣告才會出現在官網。' }),
+    defineField({
+      name: 'campaignStartedAt', group: 'schedule', title: '此合作首次開始（續刊時保留）', type: 'datetime',
+      hidden: ({ document }) => document?.slot === 1,
+      description: '同一合作累計最長三個月。',
+      validation: rule => rule.custom((value, context) => {
+        if (context.document?.slot === 1) return true
+        if (!value) return '請設定此合作首次開始時間'
+        if (!context.document?.endsAt) return true
+        return Date.parse(String(context.document.startsAt)) >= Date.parse(value)
+          && Date.parse(String(context.document.endsAt)) <= calendarMonthsAfter(value, 3)
+          || '本次區間必須在首次開始後三個月內'
+      }),
+    }),
+    defineField({ name: 'enabled', group: 'schedule', title: '啟用這則廣告', type: 'boolean', initialValue: false, description: '01 示範廣告啟用並發布後，從開始時間起長期展示，直到手動停用或刪除。02–04 合作廣告只在刊期內顯示。' }),
   ],
   preview: { select: { title: 'title', media: 'image', slot: 'slot', advertiser: 'advertiserName' }, prepare: ({ title, media, slot, advertiser }) => ({ title, media, subtitle: `${slot === 1 ? '示範 01' : `版位 ${slot || '—'}`} · ${advertiser || '請補廣告商名稱'}` }) },
 })
