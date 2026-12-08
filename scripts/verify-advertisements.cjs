@@ -148,4 +148,42 @@ const flush = () => new Promise(setImmediate);
   permissionGranted = false;
   assert.equal(nodes(renderDelete()).find(node => node.type === Button).props.disabled, true);
   console.log('PASS: Studio delete permission, confirmation/cancel, operation, pending lock and failure recovery without cloud writes.');
+
+  let carouselIndex = 0, scheduledAdvance;
+  const carouselState = [Date.parse('2026-12-08T12:00:00Z')], carouselEffects = [];
+  const carousel = load('components/PartnerCarousel.tsx', {
+    react: {
+      useState: initial => { const i = carouselIndex++; if (!(i in carouselState)) carouselState[i] = initial; return [carouselState[i], value => carouselState[i] = typeof value === 'function' ? value(carouselState[i]) : value] },
+      useRef: initial => ({ current: initial }),
+      useEffect: effect => carouselEffects.push(effect),
+    },
+    'lucide-react': { ChevronLeft: 'left', ChevronRight: 'right', Pause: 'pause', Play: 'play' },
+    '@/lib/site-copy': { ui: (lang, key) => key, safeHttpsUrl: value => value || '' },
+    './AdYouTubePlayer': { AdYouTubePlayer: 'player' },
+    './FitAdLine': { FitAdLine: 'line' },
+  }, { window: { setTimeout: callback => { scheduledAdvance = callback; return 1 }, clearTimeout: () => {} } });
+  const demo = ad('demo', 1), partner = ad('partner', 3, { endsAt: '2027-01-01T00:00:00Z' });
+  const renderCarousel = (advertisements = [demo]) => {
+    carouselIndex = 0; carouselEffects.length = 0;
+    return carousel.PartnerCarousel({ ads: advertisements, lang: 'zh', email: 'test@example.com' });
+  };
+  const carouselButton = label => nodes(renderCarousel()).find(node => node.type === 'button' && node.props['aria-label'] === label);
+  const selectedSlot = advertisements => nodes(renderCarousel(advertisements)).find(node => node.type === 'button' && node.props['aria-pressed'] && /版位/.test(node.props['aria-label'])).props['aria-label'];
+  for (const slot of [2, 3, 4, 1]) {
+    const next = carouselButton('下一則廣告');
+    assert.equal(!!next.props.disabled, false);
+    next.props.onClick();
+    assert.match(selectedSlot(), new RegExp(`版位 ${slot} / 4`));
+  }
+  carouselButton('上一則廣告').props.onClick();
+  assert.match(selectedSlot(), /版位 4 \/ 4/);
+  assert.equal(nodes(renderCarousel()).filter(node => node.type === 'a' && /Placement%204/.test(node.props.href)).length, 1, 'empty placement retains a separate enquiry link');
+  renderCarousel([demo, partner]); scheduledAdvance = undefined; carouselEffects[1]();
+  assert.equal(scheduledAdvance, undefined, 'an empty placement does not rotate away');
+  carouselButton('版位 1 / 4 · 示範').props.onClick();
+  renderCarousel([demo, partner]); carouselEffects[1](); scheduledAdvance();
+  assert.match(selectedSlot([demo, partner]), /版位 3 \/ 4/, 'automatic rotation skips empty placements');
+  assert.match(selectedSlot([]), /版位 3 \/ 4/, 'a removed advertisement becomes an empty selected placement');
+  assert.equal(nodes(renderCarousel([])).filter(node => node.type === 'button' && /版位/.test(node.props['aria-label'])).length, 4, 'all four placements remain selectable with no ads');
+  console.log('PASS: four-slot manual navigation, wraparound, empty enquiries, empty hold, active-only automatic rotation and deleted selection.');
 })().catch(error => { console.error(error); process.exitCode = 1 });

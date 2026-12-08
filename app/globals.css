@@ -114,9 +114,9 @@ body:has(.desktop-view-page) { min-width: 1280px; overflow-x: auto; }
 .ad-dots button, .ad-dots a, .ad-slot-reserved { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 42px; min-width: 42px; height: 44px; gap: 2px; border-radius: 10px; border: 1px solid #c5cae450; color: #e4e9f7; font-size: 16px; font-weight: 600; }
 .ad-dots small { font-size: 10px; line-height: 1.2; font-weight: 400; }
 .ad-dots button.active { background: #c5aceb; color: #11172a; border-color: #e6d4ff; }
-.ad-dots .ad-slot-open { border-style: dashed; border-color: #9cdbe27a; color: #bcecf1; background: #8dc2d10a; }
-.ad-dots .ad-slot-open:hover { background: #8dc2d125; border-color: #bcecf1; }
-.ad-slot-reserved { opacity: .65; }
+.ad-dots .ad-slot-open:not(.active) { border-style: dashed; border-color: #9cdbe27a; color: #bcecf1; background: #8dc2d10a; }
+.ad-dots .ad-slot-open:not(.active):hover { background: #8dc2d125; border-color: #bcecf1; }
+.ad-slot-reserved:not(.active) { opacity: .65; }
 .ad-occupancy { color: #c5d3e9; font-size: 13px; line-height: 1.7; text-align: center; margin-top: 12px; }
 .ad-occupancy strong { color: #f5ebff; font-weight: 700; }
 .ad-rotation-status { font-size: 14px; font-weight: 500; text-align: center; line-height: 1.7; color: #c9d4e8; margin-top: 10px; overflow-wrap: anywhere; }
